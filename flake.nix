@@ -124,7 +124,7 @@
 
             install -Dm444 helium.desktop "$out/share/applications/${pname}.desktop"
             sed -i \
-              -e "s|^Exec=.*|Exec=$out/bin/${pname} %U|" \
+              -e "s|^Exec=[^ ]*|Exec=${pname}|" \
               -e "s|^Icon=.*|Icon=${pname}|" \
               "$out/share/applications/${pname}.desktop"
 
