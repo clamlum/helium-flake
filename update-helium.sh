@@ -30,8 +30,13 @@ command -v nix >/dev/null || {
 
 echo "Checking latest Helium release..."
 
+curl_args=(-fsSL)
+if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+    curl_args+=(-H "Authorization: Bearer $GITHUB_TOKEN")
+fi
+
 version="$(
-    curl -fsSL \
+    curl "${curl_args[@]}" \
         "https://api.github.com/repos/${LINUX_REPO}/releases/latest" |
         sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' |
         head -n1

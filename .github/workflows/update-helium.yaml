@@ -3,12 +3,15 @@ name: Update Helium
 on:
   schedule:
     - cron: "0 0 * * *"
-
   workflow_dispatch:
 
 permissions:
   contents: write
   pull-requests: write
+
+concurrency:
+  group: update-helium
+  cancel-in-progress: false
 
 jobs:
   update:
@@ -17,40 +20,72 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+        uses: actions/checkout@v7
+
+      - name: Check for new release
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          latest=$(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
+            "https://api.github.com/repos/imputnet/helium-linux/releases/latest" |
+            jq -r .tag_name)
+          if [[ -z "$latest" || "$latest" == "null" ]]; then
+            echo "error: failed to determine latest Helium version" >&2
+            exit 1
+          fi
+          current=$(sed -n 's/^[[:space:]]*version = "\([^"]*\)";/\1/p' helium-release.nix)
+          echo "Latest: $latest | Current: $current"
+          if [[ "$latest" != "$current" ]]; then
+            echo "needs_update=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_update=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install Nix
+        if: steps.check.outputs.needs_update == 'true'
         uses: DeterminateSystems/nix-installer-action@main
 
-      - name: Enable Nix cache
-        uses: DeterminateSystems/magic-nix-cache-action@main
-
       - name: Update Helium
+        if: steps.check.outputs.needs_update == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./update-helium.sh
 
       - name: Check for changes
         id: changes
+        if: steps.check.outputs.needs_update == 'true'
         run: |
-            if git diff --quiet; then
-              echo "changed=false" >> "$GITHUB_OUTPUT"
-            else
-              echo "changed=true" >> "$GITHUB_OUTPUT"
-            fi
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            ver=$(sed -n 's/^[[:space:]]*version = "\([^"]*\)";/\1/p' helium-release.nix)
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "version=$ver" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Show changes
         if: steps.changes.outputs.changed == 'true'
         run: git diff
 
       - name: Create Pull Request
+        id: cpr
         if: steps.changes.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          commit-message: "Update Helium"
-          title: "Update Helium"
+          commit-message: "Update Helium to ${{ steps.changes.outputs.version }}"
+          title: "Update Helium to ${{ steps.changes.outputs.version }}"
           body: |
-              Automated Helium updater
+            Automated update of Helium Browser to `${{ steps.changes.outputs.version }}`.
           branch: "update-helium"
           delete-branch: true
+
+      - name: Merge Pull Request
+        if: steps.cpr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr merge "${{ steps.cpr.outputs.pull-request-number }}" \
+            --squash \
+            --delete-branch
