@@ -120,7 +120,8 @@
 
             mkdir -p "$out/bin"
             makeWrapper "$out/opt/${pname}/helium" "$out/bin/${pname}" \
-              --prefix LD_LIBRARY_PATH : "${libPath}"
+              --prefix LD_LIBRARY_PATH : "${libPath}" \
+              --add-flags "\''${NIXOS_OZONE_WL:+\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto}}"
 
             install -Dm444 helium.desktop "$out/share/applications/${pname}.desktop"
             sed -i \
