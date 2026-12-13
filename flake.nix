@@ -161,7 +161,7 @@
           installPhase = ''
             runHook preInstall
 
-            app=$(find . -maxdepth 1 -name "*.app" -print -quit)
+            app=$(find . -maxdepth 2 -name "*.app" -print -quit)
             if [ -z "$app" ]; then
               echo "error: no .app bundle found in the dmg" >&2
               exit 1
