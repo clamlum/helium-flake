@@ -149,6 +149,10 @@
           inherit pname version;
           src = darwinSrc;
 
+          dontConfigure = true;
+          dontBuild = true;
+          dontFixup = true;
+
           nativeBuildInputs = [ pkgs._7zz ];
 
           unpackPhase = ''
@@ -168,9 +172,7 @@
             fi
 
             mkdir -p "$out/Applications"
-            cp -R "$app" "$out/Applications/Helium.app"
-
-            codesign --force --deep --sign - "$out/Applications/Helium.app" || true
+            cp -a "$app" "$out/Applications/Helium.app"
 
             mkdir -p "$out/bin"
             cat > "$out/bin/${pname}" <<EOF
